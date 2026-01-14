@@ -1,0 +1,61 @@
+import asyncio
+import os
+import random
+from aiogram import Bot, Dispatcher, types
+from aiogram.filters import Command
+from duckduckgo_search import DDGS
+from edge_tts import Communicate
+
+# Данные
+TOKEN = "твой_тг_токен"
+bot = Bot(token=TOKEN)
+dp = Dispatcher()
+
+def get_ai_text(prompt):
+    """Бесплатный и безлимитный AI (через DuckDuckGo)"""
+    with DDGS() as ddgs:
+        results = ddgs.chat(f"Напиши шокирующий факт для Shorts на тему: {prompt}. Кратко, 3 предложения.", model='llama-3-70b')
+        return results
+
+async def create_media(topic, user_id):
+    # 1. Получаем текст от AI
+    text = get_ai_text(topic)
+    
+    # 2. Генерируем БЕЗЛИМИТНУЮ картинку (Pollinations.ai)
+    # Мы просто создаем URL, который Telegram сам подтянет как фото
+    image_url = f"https://image.pollinations.ai/prompt/hyperrealistic_cinematic_{topic.replace(' ', '_')}_dark_style?width=1080&height=1920&nologo=true&seed={random.randint(1, 99999)}"
+    
+    # 3. Делаем БЕЗЛИМИТНУЮ озвучку (Edge-TTS)
+    audio_path = f"audio_{user_id}.mp3"
+    communicate = Communicate(text, "ru-RU-DmitryNeural")
+    await communicate.save(audio_path)
+    
+    return text, image_url, audio_path
+
+@dp.message(Command("start"))
+async def cmd_start(message: types.Message):
+    await message.answer("🔥 **БЕЗЛИМИТНЫЙ ХАЙП-БОТ**\nНапиши тему (например: 'Космос' или 'Тайны'), и я создам контент для Shorts.")
+
+@dp.message()
+async def handle_hype(message: types.Message):
+    if not message.text: return
+    
+    status = await message.answer("🚀 Достаю данные из матрицы...")
+    
+    try:
+        text, img, audio = await create_media(message.text, message.from_user.id)
+        
+        # Отправляем результат
+        await message.answer_photo(photo=img, caption=f"📝 **Текст для видео:**\n{text}")
+        await message.answer_audio(audio=types.FSInputFile(audio), caption="🎙 Озвучка (наложи на фото)")
+        
+        os.remove(audio)
+        await status.delete()
+    except Exception as e:
+        await message.answer(f"Ошибка матрицы: {e}")
+
+async def main():
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
